@@ -91,6 +91,51 @@
     name: PLAYWRIGHT_BROWSERS_PATH
     value: '{{ playwright_browser_cache.result }}'
 
+- name: Install Pinocchio Playwright WebKit for local Safari-engine testing
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $Ansible.Changed = $false
+
+      $project = Join-Path $env:USERPROFILE 'instabounty\pinocchio'
+      $manifest = Join-Path $project 'package.json'
+      if (-not (Test-Path -LiteralPath $manifest)) {
+        $Ansible.Result = 'Pinocchio not checked out yet; WebKit will be installed after checkout.'
+        return
+      }
+
+      # Node tools and Playwright browser binaries must belong to the same user
+      # and cache as the interactive Shadow startup, never SYSTEM.
+      $env:Path = 'C:\Program Files\nodejs;' + $env:Path
+      $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $env:LOCALAPPDATA 'ms-playwright'
+      $pnpm = (Get-Command pnpm.cmd -ErrorAction Stop).Source
+
+      if (-not (Test-Path -LiteralPath (Join-Path $project 'node_modules\@playwright\test'))) {
+        Push-Location $project
+        try {
+          & $pnpm install --no-frozen-lockfile
+          if ($LASTEXITCODE -ne 0) { throw 'Pinocchio pnpm install failed' }
+          $Ansible.Changed = $true
+        }
+        finally { Pop-Location }
+      }
+
+      # The versioned Playwright CLI is the authority for browser revisions.
+      # Running install repeatedly is safe: it uses the existing browser cache
+      # and downloads only missing browser assets for this project version.
+      Push-Location $project
+      try {
+        & $pnpm exec playwright install webkit
+        if ($LASTEXITCODE -ne 0) { throw 'Pinocchio WebKit installation failed' }
+      }
+      finally { Pop-Location }
+      $Ansible.Result = 'Pinocchio WebKit browser installed or already cached.'
+  register: playwright_pinocchio_webkit
+
+- name: Display Pinocchio WebKit availability
+  ansible.builtin.debug:
+    msg: "{{ playwright_pinocchio_webkit.result }}"
+
 - name: Display Playwright workstation readiness
   ansible.builtin.debug:
     msg:
