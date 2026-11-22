@@ -143,5 +143,5 @@
       - "pnpm: {{ playwright_node_tools.result.pnpm }}"
       - "Playwright browser cache: {{ playwright_browser_cache.result }}"
       - >-
-        Browser binaries remain repository-managed so that each project
-        installs the Chromium revision matching its Playwright package.
+        Pinocchio's WebKit browser is provisioned using its project-pinned
+        Playwright package and the Shadow user browser cache.
